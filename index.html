@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Kahoot 風格網路答題</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg:#0b1020; --panel:#11162a; --ink:#e6eefc; --muted:#8ea1c0; --accent:#61dafb; --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+      --radius: 18px; --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; font-family:'Noto Sans TC', system-ui,-apple-system,"Microsoft JhengHei",Segoe UI,Roboto,Arial,sans-serif; background:radial-gradient(1200px 800px at 10% -5%, #152042, #0b1020 45%, #080c18 100%); color:var(--ink)}
+    .card{ background:linear-gradient(180deg,#151b34,#0f1630); border:1px solid rgba(255,255,255,.06); border-radius:var(--radius); box-shadow:var(--shadow) }
+    .btn{ padding:.8rem 1.1rem; border-radius:14px; font-weight:700; letter-spacing:.3px; transition:.2s ease; }
+    .btn-primary{ background:linear-gradient(180deg,#60a5fa,#3b82f6); color:#fff; }
+    .btn-primary:hover{ filter:brightness(1.05) }
+    .btn-ghost{ background:rgba(255,255,255,.06); color:var(--ink); border:1px solid rgba(255,255,255,.08) }
+    .btn-ghost:hover{ background:rgba(255,255,255,.1) }
+    .kbd{ border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.06); padding:.1rem .4rem; border-radius:6px; font-weight:700; }
+    .badge{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:.2rem .6rem; }
+    .option{ display:flex; gap:.75rem; align-items:center; padding:1rem; border:1px solid rgba(255,255,255,.08); border-radius:14px; background:rgba(255,255,255,.04); cursor:pointer; transition:.15s ease; }
+    .option:hover{ background:rgba(255,255,255,.08) }
+    .option.disabled{ opacity:.6; pointer-events:none }
+    .option.correct{ outline:2px solid var(--ok) }
+    .option.wrong{ outline:2px solid var(--danger) }
+    .grid-col-2{ display:grid; grid-template-columns: 1fr 1fr; gap:12px }
+    .mono{ font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
+    .ring-anim{ box-shadow:0 0 0 0 rgba(99,102,241,.6); animation:pulse 1.2s infinite; }
+    @keyframes pulse{ 0%{box-shadow:0 0 0 0 rgba(96,165,250,.5)} 70%{box-shadow:0 0 0 15px rgba(96,165,250,0)} 100%{box-shadow:0 0 0 0 rgba(96,165,250,0)} }
+  </style>
+</head>
+<body>
+  <div class="max-w-6xl mx-auto p-4 sm:p-6">
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 ring-anim"></div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Kahoot 風格網路答題</h1>
+          <p class="text-sm text-slate-300/80">單檔 HTML｜Firebase Realtime Database</p>
+        </div>
+      </div>
+      <div class="text-right">
+        <div class="text-xs text-slate-300/70">房間代碼</div>
+        <div id="roomCodeTop" class="text-2xl font-black mono">———</div>
+      </div>
+    </header>
+
+    <!-- Role selection / connection -->
+    <section id="roleSection" class="card p-4 sm:p-6 mb-6">
+      <div class="flex flex-col sm:flex-row gap-4 sm:items-end">
+        <div class="flex-1">
+          <label class="block text-sm mb-1">選擇身分</label>
+          <div class="grid grid-cols-2 gap-3">
+            <button id="btnHost" class="btn btn-ghost">老師／主持人</button>
+            <button id="btnPlayer" class="btn btn-ghost">玩家／學生</button>
+          </div>
+        </div>
+        <div id="joinBox" class="flex-1 hidden">
+          <label class="block text-sm mb-1">輸入房間代碼（六位數）</label>
+          <div class="flex gap-2">
+            <input id="joinCode" class="flex-1 px-3 py-2 rounded-lg bg-white/10 border border-white/15 outline-none" maxlength="6" placeholder="例如：729314">
+            <input id="nickname" class="w-40 px-3 py-2 rounded-lg bg-white/10 border border-white/15 outline-none" placeholder="暱稱">
+            <button id="btnJoin" class="btn btn-primary">加入</button>
+          </div>
+          <p class="text-xs text-slate-300/70 mt-2">小提醒：此頁建議以 <span class="kbd">http(s)</span> 方式開啟，跨裝置才能連線；可用 VS Code Live Server 或任何簡易伺服器。</p>
+        </div>
+        <div id="hostBox" class="flex-1 hidden">
+          <label class="block text-sm mb-1">建立房間</label>
+          <div class="flex gap-2">
+            <button id="btnCreate" class="btn btn-primary">建立新房間</button>
+            <button id="btnCopyJoin" class="btn btn-ghost">複製加入連結</button>
+          </div>
+          <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+            <div>
+              <div class="text-xs mb-1 text-slate-300/70">QR 加入</div>
+              <canvas id="qr" class="bg-white/5 rounded-xl p-2"></canvas>
+            </div>
+            <div>
+              <div class="text-xs mb-1 text-slate-300/70">在線玩家</div>
+              <div id="roster" class="grid grid-cols-2 gap-2 text-sm"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Host control panel -->
+    <section id="hostPanel" class="card p-4 sm:p-6 mb-6 hidden">
+      <div class="flex flex-col md:flex-row gap-6">
+        <div class="flex-[3]">
+          <h2 class="text-lg font-bold mb-2">出題區</h2>
+          <div class="grid gap-2">
+            <input id="qTitle" class="px-3 py-2 rounded-lg bg-white/10 border border-white/15 outline-none" placeholder="題目內容（例如：水的沸點是多少？）">
+            <div class="grid-col-2">
+              <input id="opt0" class="px-3 py-2 rounded-lg bg-white/10 border border-white/15 outline-none" placeholder="選項 A">
+              <input id="opt1" class="px-3 py-2 rounded-lg bg-white/10 border border-white/15 outline-none" placeholder="選項 B">
+              <input id="opt2" class="px-3 py-2 rounded-lg bg-white/10 border border-white/15 outline-none" placeholder="選項 C（可留空）">
+              <input id="opt3" class="px-3 py-2 rounded-lg bg-white/10 border border-white/15 outline-none" placeholder="選項 D（可留空）">
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="text-sm">正確答案：
+                <select id="correctIdx" class="ml-2 px-2 py-1 rounded bg-white/10 border border-white/15">
+                  <option value="0">A</option>
+                  <option value="1">B</option>
+                  <option value="2">C</option>
+                  <option value="3">D</option>
+                </select>
+              </label>
+              <label class="text-sm">計時（秒）：
+                <input id="timerSec" type="number" min="5" max="120" value="20" class="w-20 ml-2 px-2 py-1 rounded bg-white/10 border border-white/15">
+              </label>
+              <button id="btnSendQ" class="btn btn-primary">發布題目</button>
+              <button id="btnReveal" class="btn btn-ghost">揭曉 & 計分</button>
+              <span id="liveCount" class="badge">作答 0 人</span>
+            </div>
+          </div>
+
+          <div class="mt-6">
+            <h3 class="font-bold mb-2">目前題目</h3>
+            <div id="hostQuestion" class="p-4 rounded-xl bg-white/5 border border-white/10 text-slate-200"></div>
+          </div>
+        </div>
+
+        <div class="flex-[2]">
+          <h2 class="text-lg font-bold mb-2">排行榜</h2>
+          <div id="leaderboard" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Player view -->
+    <section id="playerPanel" class="card p-4 sm:p-6 mb-6 hidden">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <div class="text-xs text-slate-300/70">暱稱</div>
+          <div id="meName" class="text-xl font-extrabold">—</div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-slate-300/70">剩餘時間</div>
+          <div id="countdown" class="text-3xl font-black mono">—</div>
+        </div>
+      </div>
+
+      <div id="playerQuestion" class="mb-4 p-4 rounded-xl bg-white/5 border border-white/10 text-slate-200"></div>
+      <div id="playerOptions" class="grid gap-2"></div>
+      <div id="playerHint" class="mt-3 text-sm text-slate-300/80"></div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-400/70 pb-6">
+      ✨ 第一次使用？請先在這份檔案裡填入 Firebase 設定（搜尋 <span class="kbd">FIREBASE_CONFIG</span>）。
+    </footer>
+  </div>
+
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Firebase (modular SDK via compat for brevity) -->
+  <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-database-compat.js"></script>
+
+  <script>
+    // =============================
+    // 🔧 1) 這裡填入你的 Firebase 設定
+    // 取得方式：Firebase Console → 專案設定 → 一般 → "你的應用程式" → CDN 設定
+    // =============================
+ const firebaseConfig = {
+  apiKey: "AIzaSyAK1yGc-XrWYzFdI7jrn4ps6DxY3-j02oA",
+  authDomain: "test-832bc.firebaseapp.com",
+  databaseURL: "https://test-832bc-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "test-832bc",
+  storageBucket: "test-832bc.firebasestorage.app",
+  messagingSenderId: "570740681070",
+  appId: "1:570740681070:web:c7429d0f3635ee09acf97f",
+  measurementId: "G-PVDZX50EP9"
+};
+
+    // =============================
+    // 小工具
+    // =============================
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const uid = () => 'u_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const now = () => Date.now();
+    const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
+
+    // 取得目前網址（用於產生加入連結與 QR）
+    function baseUrl() {
+      try {
+        const url = new URL(location.href);
+        url.search = '';
+        url.hash = '';
+        return url.toString();
+      } catch(e){ return location.href; }
+    }
+
+    // 房間代碼（6 位數）
+    function makeRoomCode(){ return ('' + Math.floor(100000 + Math.random()*900000)); }
+
+    // 速度加權計分：最慢得 100 分，最快接近 1000 分
+    function calcScore(answerAt, startAt, timerSec){
+      const dur = Math.max(50, answerAt - startAt);
+      const T = Math.max(5, timerSec);
+      const ratio = clamp(1 - dur/(T*1000), 0, 1);
+      return Math.round(100 + ratio * 900);
+    }
+
+    // 狀態
+    let app, db;
+    let myId = localStorage.getItem('kahoot_uid') || uid();
+    localStorage.setItem('kahoot_uid', myId);
+    let myName = localStorage.getItem('kahoot_name') || '';
+    let myRole = null; // 'host' | 'player'
+    let roomCode = null;
+    let countdownTimer = null;
+
+    // 啟動 Firebase
+    try {
+      app = firebase.initializeApp(FIREBASE_CONFIG);
+      db = firebase.database();
+    } catch(e) {
+      console.warn('Firebase 尚未設定或載入失敗：', e);
+      alert('請先在程式中填入 Firebase 設定（搜尋 FIREBASE_CONFIG ）');
+    }
+
+    // =============================
+    // UI 綁定
+    // =============================
+    const roleSection = $('#roleSection');
+    const hostBox = $('#hostBox');
+    const joinBox = $('#joinBox');
+    const hostPanel = $('#hostPanel');
+    const playerPanel = $('#playerPanel');
+    const roster = $('#roster');
+    const leaderboard = $('#leaderboard');
+    const hostQuestion = $('#hostQuestion');
+    const playerQuestion = $('#playerQuestion');
+    const playerOptions = $('#playerOptions');
+    const playerHint = $('#playerHint');
+
+    $('#btnHost').onclick = ()=>{ myRole='host'; hostBox.classList.remove('hidden'); joinBox.classList.add('hidden'); };
+    $('#btnPlayer').onclick = ()=>{ myRole='player'; joinBox.classList.remove('hidden'); hostBox.classList.add('hidden'); };
+
+    $('#btnCreate').onclick = async ()=>{
+      roomCode = makeRoomCode();
+      $('#roomCodeTop').textContent = roomCode;
+      await createRoom(roomCode);
+      showHostUI();
+      updateQR();
+    };
+
+    $('#btnCopyJoin').onclick = async ()=>{
+      if(!roomCode) return;
+      const link = `${baseUrl()}?role=player&room=${roomCode}`;
+      await navigator.clipboard.writeText(link);
+      toast('已複製加入連結');
+    };
+
+    $('#btnJoin').onclick = ()=>{
+      const code = $('#joinCode').value.trim();
+      const name = ($('#nickname').value || '').trim() || '玩家';
+      if(code.length !== 6) return toast('請輸入六位數房間代碼');
+      myName = name; localStorage.setItem('kahoot_name', myName);
+      roomCode = code; $('#roomCodeTop').textContent = roomCode;
+      joinRoom(code, myId, myName);
+      showPlayerUI();
+    };
+
+    // Host 出題 / 揭曉
+    $('#btnSendQ').onclick = ()=> hostSendQuestion();
+    $('#btnReveal').onclick = ()=> hostRevealAndScore();
+
+    // 初始化：若網址帶參數，自動進入
+    (function autoJoinFromURL(){
+      const params = new URLSearchParams(location.search);
+      const role = params.get('role');
+      const code = params.get('room');
+      if(role==='player' && code){
+        myRole='player';
+        joinBox.classList.remove('hidden');
+        $('#joinCode').value = code;
+      }
+    })();
+
+    // =============================
+    // Firebase 邏輯
+    // 結構：
+    // rooms/{code}/ {
+    //   state: 'lobby'|'question'|'reveal',
+    //   qid: number,
+    //   question: { text, options[0..3], correctIdx, timerSec, startAt },
+    //   players/{uid}: { name, score, joinedAt, lastSeen },
+    //   answers/{uid}: { choice, answerAt }
+    // }
+    // =============================
+
+    async function createRoom(code){
+      const ref = db.ref(`rooms/${code}`);
+      await ref.set({
+        state:'lobby', qid:0,
+        createdAt: now()
+      });
+      // 監聽玩家 & 排行
+      listenRoster();
+      listenLeaderboard();
+      listenAnswers();
+    }
+
+    async function joinRoom(code, uid, name){
+      // 寫入玩家資料
+      const pRef = db.ref(`rooms/${code}/players/${uid}`);
+      await pRef.update({ name, score:0, joinedAt: now(), lastSeen: now() });
+      // 心跳（簡單 keepalive）
+      setInterval(()=> pRef.child('lastSeen').set(now()), 15000);
+
+      // 玩家監聽：題目與狀態
+      db.ref(`rooms/${code}/question`).on('value', snap=>{
+        const q = snap.val();
+        if(!q){ renderPlayerQuestion(null); return; }
+        renderPlayerQuestion(q);
+      });
+
+      db.ref(`rooms/${code}/state`).on('value', snap=>{
+        const s = snap.val();
+        if(s==='reveal'){ showRevealForPlayer(); }
+      });
+    }
+
+    function listenRoster(){
+      db.ref(`rooms/${roomCode}/players`).on('value', snap=>{
+        const players = snap.val()||{};
+        roster.innerHTML = Object.entries(players).map(([id,p])=>{
+          return `<div class="p-2 rounded-lg bg-white/5 border border-white/10 flex items-center justify-between"><span>${escapeHtml(p.name||'玩家')}</span><span class="text-xs text-slate-300/70">${p.score||0} 分</span></div>`
+        }).join('');
+      });
+    }
+
+    function listenLeaderboard(){
+      db.ref(`rooms/${roomCode}/players`).on('value', snap=>{
+        const players = snap.val()||{};
+        const arr = Object.values(players).map(p=>({name:p.name, score:p.score||0})).sort((a,b)=>b.score-a.score);
+        leaderboard.innerHTML = arr.map((p,i)=>{
+          return `<div class="p-2 rounded-lg bg-white/5 border border-white/10 flex items-center justify-between"><div><span class="badge mr-2">#${i+1}</span>${escapeHtml(p.name||'玩家')}</div><div class="font-bold mono">${p.score}</div></div>`
+        }).join('') || '<div class="text-slate-400/80">尚無玩家</div>';
+      });
+    }
+
+    function listenAnswers(){
+      db.ref(`rooms/${roomCode}/answers`).on('value', snap=>{
+        const answers = snap.val()||{};
+        $('#liveCount').textContent = `作答 ${Object.keys(answers).length} 人`;
+      });
+    }
+
+    async function hostSendQuestion(){
+      if(!roomCode) return;
+      const text = $('#qTitle').value.trim();
+      const opts = [$('#opt0').value, $('#opt1').value, $('#opt2').value, $('#opt3').value].map(s=>s.trim()).filter((s,i)=> s!=='' || i<2);
+      const correctIdx = +$('#correctIdx').value;
+      const timerSec = clamp(parseInt($('#timerSec').value||'20',10), 5, 120);
+      if(!text || opts.length<2) return toast('請至少填入題目與 2 個選項');
+
+      // 清空作答區
+      await db.ref(`rooms/${roomCode}/answers`).set(null);
+
+      // 題號 +1
+      const roomRef = db.ref(`rooms/${roomCode}`);
+      const roomSnap = await roomRef.get();
+      const qid = (roomSnap.val()?.qid || 0) + 1;
+
+      const question = { text, options:opts, correctIdx: Math.min(correctIdx, opts.length-1), timerSec, startAt: now() };
+      await roomRef.update({ qid, state:'question', question });
+      renderHostQuestion(qid, question);
+
+      // 啟動倒數顯示（主持人）
+      startHostCountdown(question);
+    }
+
+    async function hostRevealAndScore(){
+      if(!roomCode) return;
+      const qSnap = await db.ref(`rooms/${roomCode}/question`).get();
+      const q = qSnap.val();
+      if(!q) return;
+
+      const aSnap = await db.ref(`rooms/${roomCode}/answers`).get();
+      const answers = aSnap.val() || {};
+
+      // 計分
+      const updates = {};
+      const playersSnap = await db.ref(`rooms/${roomCode}/players`).get();
+      const players = playersSnap.val() || {};
+
+      for(const [uid, ans] of Object.entries(answers)){
+        const isCorrect = (+ans.choice === +q.correctIdx);
+        const add = isCorrect ? calcScore(ans.answerAt, q.startAt, q.timerSec) : 0;
+        const prev = players?.[uid]?.score || 0;
+        updates[uid + '/score'] = prev + add;
+        updates[uid + '/lastGain'] = add;
+      }
+      await db.ref(`rooms/${roomCode}/players`).update(updates);
+
+      // 切換狀態到 reveal
+      await db.ref(`rooms/${roomCode}`).update({ state:'reveal' });
+
+      // 標示揭曉用的效果（主持人題目區）
+      renderHostQuestionReveal(q);
+
+      // 3 秒後回到 lobby
+      setTimeout(async ()=>{
+        await db.ref(`rooms/${roomCode}`).update({ state:'lobby', question:null });
+      }, 3000);
+    }
+
+    // 玩家作答
+    async function submitAnswer(choice){
+      const ref = db.ref(`rooms/${roomCode}`);
+      const qSnap = await ref.child('question').get();
+      const q = qSnap.val();
+      if(!q) return;
+      const myRef = ref.child(`answers/${myId}`);
+      const curr = (await myRef.get()).val();
+      if(curr && curr.choice!==undefined) { return; } // 已作答
+      await myRef.set({ choice, answerAt: now(), name: myName });
+      playerHint.textContent = '已送出答案，請等待揭曉…';
+    }
+
+    // =============================
+    // 呈現
+    // =============================
+    function showHostUI(){
+      roleSection.classList.remove('mb-6');
+      hostPanel.classList.remove('hidden');
+      playerPanel.classList.add('hidden');
+      // 監聽必要資料
+      listenRoster();
+      listenLeaderboard();
+      listenAnswers();
+    }
+    function showPlayerUI(){
+      roleSection.classList.remove('mb-6');
+      hostPanel.classList.add('hidden');
+      playerPanel.classList.remove('hidden');
+      $('#meName').textContent = myName || '玩家';
+    }
+
+    function renderHostQuestion(qid, q){
+      const html = `
+        <div class="text-xs text-slate-300/70 mb-2">第 ${qid} 題｜<span class="mono">${q.timerSec}s</span></div>
+        <div class="text-xl font-extrabold mb-3">${escapeHtml(q.text)}</div>
+        <div class="grid gap-2">
+          ${q.options.map((o,i)=>`<div class="option"><div class="badge">${['A','B','C','D'][i]||i+1}</div><div>${escapeHtml(o)}</div></div>`).join('')}
+        </div>`;
+      hostQuestion.innerHTML = html;
+    }
+
+    function renderHostQuestionReveal(q){
+      if(!q){ hostQuestion.innerHTML = ''; return; }
+      const html = `
+        <div class="text-xs text-slate-300/70 mb-2">揭曉</div>
+        <div class="text-xl font-extrabold mb-3">${escapeHtml(q.text)}</div>
+        <div class="grid gap-2">
+          ${q.options.map((o,i)=>`<div class="option ${i===+q.correctIdx?'correct':''}"><div class="badge">${['A','B','C','D'][i]||i+1}</div><div>${escapeHtml(o)}</div></div>`).join('')}
+        </div>`;
+      hostQuestion.innerHTML = html;
+    }
+
+    function renderPlayerQuestion(q){
+      clearInterval(countdownTimer); $('#countdown').textContent = '—';
+      playerOptions.innerHTML = '';
+      if(!q){
+        playerQuestion.innerHTML = '<div class="text-slate-400/80">等待主持人發題…</div>';
+        playerHint.textContent = '';
+        return;
+      }
+      playerQuestion.innerHTML = `<div class="text-xs text-slate-300/70 mb-2">作答中｜<span class=\"mono\">${q.timerSec}s</span></div><div class="text-xl font-extrabold mb-3">${escapeHtml(q.text)}</div>`;
+      const opts = q.options || [];
+      playerOptions.innerHTML = opts.map((o,i)=>{
+        return `<button class="option" data-idx="${i}"><div class="badge">${['A','B','C','D'][i]||i+1}</div><div class="text-left flex-1">${escapeHtml(o)}</div></button>`
+      }).join('');
+
+      // 綁定點擊
+      $$('#playerOptions .option').forEach(btn=>{
+        btn.onclick = ()=>{
+          // 禁按多次
+          $$('#playerOptions .option').forEach(b=> b.classList.add('disabled'));
+          submitAnswer(+btn.dataset.idx);
+        };
+      });
+
+      // 倒數
+      startPlayerCountdown(q);
+      playerHint.textContent = '選一個答案作答';
+    }
+
+    function startHostCountdown(q){
+      // 僅影響主持人畫面上的提示（非強制）
+      let left = Math.max(0, Math.ceil(q.timerSec - (now()-q.startAt)/1000));
+      const label = document.createElement('div');
+      label.className = 'mt-2 text-sm text-slate-300/80';
+      label.id = 'hostCountdown';
+      label.textContent = `倒數 ${left}s`;
+      hostQuestion.appendChild(label);
+      const t = setInterval(()=>{
+        left = Math.max(0, Math.ceil(q.timerSec - (now()-q.startAt)/1000));
+        const el = $('#hostCountdown'); if(el) el.textContent = `倒數 ${left}s`;
+        if(left<=0){ clearInterval(t); }
+      }, 250);
+    }
+
+    function startPlayerCountdown(q){
+      countdownTimer = setInterval(()=>{
+        const left = Math.max(0, Math.ceil(q.timerSec - (now()-q.startAt)/1000));
+        $('#countdown').textContent = left + 's';
+        if(left<=0){ clearInterval(countdownTimer); $$('#playerOptions .option').forEach(b=> b.classList.add('disabled')); }
+      }, 250);
+    }
+
+    async function showRevealForPlayer(){
+      // 顯示揭曉（玩家端）
+      const qSnap = await db.ref(`rooms/${roomCode}/question`).get();
+      const q = qSnap.val();
+      if(!q) return;
+      const aSnap = await db.ref(`rooms/${roomCode}/answers/${myId}`).get();
+      const myAns = aSnap.val();
+
+      playerOptions.innerHTML = (q.options||[]).map((o,i)=>{
+        const cls = i===+q.correctIdx ? 'correct' : (myAns && +myAns.choice===i ? 'wrong' : '');
+        return `<div class="option ${cls}"><div class="badge">${['A','B','C','D'][i]||i+1}</div><div class="text-left flex-1">${escapeHtml(o)}</div></div>`
+      }).join('');
+
+      // 顯示得分
+      if(myAns){
+        const gain = (+myAns.choice===+q.correctIdx) ? calcScore(myAns.answerAt, q.startAt, q.timerSec) : 0;
+        playerHint.textContent = gain>0 ? `✔ 回答正確！本題 +${gain} 分` : `✖ 回答錯誤，本題 0 分`;
+      } else {
+        playerHint.textContent = '未作答';
+      }
+      $('#countdown').textContent = '—';
+    }
+
+    function updateQR(){
+      const link = `${baseUrl()}?role=player&room=${roomCode}`;
+      const canvas = $('#qr'); if(!canvas) return;
+      // 清空重畫
+      canvas.innerHTML = '';
+      new QRCode(canvas, { text: link, width: 220, height: 220, colorDark: "#111827", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+    }
+
+    function toast(msg){
+      const el = document.createElement('div');
+      el.textContent = msg;
+      el.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-black/70 text-white border border-white/10 shadow-lg z-50';
+      document.body.appendChild(el);
+      setTimeout(()=> el.remove(), 1800);
+    }
+
+    function escapeHtml(str=''){
+      return str.replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'' :'&#39;'}[s]));
+    }
+  </script>
+</body>
+</html>
